@@ -2,7 +2,7 @@
 
 Jarvis is an oversight and planning workspace around Jobber. Jobber remains responsible for operational records, time tracking, invoicing, and payments.
 
-Version 0.4 includes owner/assistant email access via Clerk, server-enforced permissions, a protected paginated Jobber client-read pilot, a materials worksheet, a content filming-brief/prompt builder, browser voice navigation, and an implementation checklist. No sample business totals or simulated successful actions are displayed.
+Version 0.5 extends the workspace with owner-only [contract intelligence, growth, website/SEO, paper market research, and optional AI draft tools](docs/COMMAND-CENTER.md). The 0.4 baseline includes owner/assistant email access via Clerk, server-enforced permissions, a protected paginated Jobber client-read pilot, a materials worksheet, a content filming-brief/prompt builder, browser voice navigation, and an implementation checklist. No sample business totals or simulated successful actions are displayed.
 
 ## Validate
 

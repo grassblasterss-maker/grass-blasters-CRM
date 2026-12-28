@@ -1,19 +1,22 @@
 import { estimate } from './estimate.js';
 import { checklist } from './checklist.js';
+import { openContracts, clearContracts, wireContracts, activeContractSummary } from './contracts.js';
+import { wireStudios, openStudios, clearStudios } from './studios.js';
 const $ = id => document.getElementById(id);
 const money = n => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(n);
 const decimal = n => new Intl.NumberFormat('en-US', { maximumFractionDigits: 3 }).format(n);
 let member = null, lastEstimate = null, contentBrief = '', contentPrompt = '', cursor = null, recognition = null;
-const titles = { overview: 'Overview', clients: 'Jobber clients', design: 'Design & materials', content: 'Content Studio', checklist: 'Launch checklist', connections: 'Connections & access' };
+const titles = { overview: 'Command center', contracts:'Contract intelligence', growth:'Growth & advertising', web:'Website & SEO', markets:'Market research', assistant:'Jarvis assistant', clients: 'Jobber clients', design: 'Design & materials', content: 'Content Studio', checklist: 'Launch checklist', connections: 'Connections & access' };
 function notify(message) { $('toast').textContent = message; $('toast').hidden = false; setTimeout(() => $('toast').hidden = true, 4500); }
 function showPage(page) {
   if (!member?.permissions.includes(page)) return;
   document.querySelectorAll('.page').forEach(el => el.hidden = el.id !== `page-${page}`);
-  document.querySelectorAll('[data-page]').forEach(el => el.classList.toggle('active', el.dataset.page === page));
+  document.querySelectorAll('[data-page]').forEach(el => {el.classList.toggle('active', el.dataset.page === page); if(el.dataset.page===page)el.setAttribute('aria-current','page');else el.removeAttribute('aria-current');});
   $('page-title').textContent = titles[page];
   window.scrollTo(0, 0);
 }
 function clearSession() {
+  clearContracts(); clearStudios();
   member = null; cursor = null; lastEstimate = null; contentBrief = ''; contentPrompt = '';
   $('workspace').hidden = true; $('gate').hidden = false;
   $('client-list').replaceChildren(); $('client-status').textContent = 'Load clients to check the connection.';
@@ -24,14 +27,14 @@ function clearSession() {
   $('connection-status').textContent = 'Not checked yet.';
   recognition?.abort(); window.speechSynthesis?.cancel();
 }
-async function api(path) {
+async function api(path, options = {}) {
   const token = await window.Clerk?.session?.getToken();
   if (!token) { clearSession(); throw new Error('Sign in again to continue.'); }
-  const response = await fetch(path, { headers: { authorization: `Bearer ${token}` }, cache: 'no-store' });
+  const response = await fetch(path, { method: options.method || 'GET', body: options.body, headers: { authorization: `Bearer ${token}`, ...(options.body ? { 'content-type':'application/json' } : {}) }, cache: 'no-store' });
   const data = await response.json();
   if (!response.ok) {
     if (response.status === 401) clearSession();
-    const messages = { access_not_allowed: 'This account does not have access. Ask the owner to review your verified email and permissions.', sign_in_not_configured: 'Secure sign-in is not configured yet.', jobber_not_configured: 'Jobber website access is not configured yet. Your ChatGPT/Zapier connection is separate.', jobber_reconnect_required: 'The Jobber token expired or was rejected. Reconnect before loading clients.', jobber_rate_limited: 'Jobber is rate limiting requests. Try again shortly.', jobber_unavailable: 'Jobber could not be read. Check permissions, API version, and connection status.', sign_in_unavailable: 'The sign-in service is unavailable. Try again shortly.', session_expired: 'Your session expired. Sign in again.' };
+    const messages = { access_not_allowed: 'This account does not have access. Ask the owner to review your verified email and permissions.', sign_in_not_configured: 'Secure sign-in is not configured yet.', jobber_not_configured: 'Jobber website access is not configured yet. Your ChatGPT/Zapier connection is separate.', jobber_reconnect_required: 'The Jobber token expired or was rejected. Reconnect before loading clients.', jobber_rate_limited: 'Jobber is rate limiting requests. Try again shortly.', jobber_unavailable: 'Jobber could not be read. Check permissions, API version, and connection status.', sign_in_unavailable: 'The sign-in service is unavailable. Try again shortly.', session_expired: 'Your session expired. Sign in again.', ai_not_configured:'AI is not enabled on the server. The owner must configure a model and server key before use.', ai_rate_limited:'AI provider rate limited the request. Try later.', ai_unavailable:'AI could not respond. Check configuration or retry later.', ai_incomplete:'AI returned an incomplete response. Review your prompt and try again.', invalid_question:'Enter a question up to 3,000 characters.' };
     throw new Error(messages[data.error] || 'The request could not be completed.');
   }
   return data;
@@ -61,6 +64,7 @@ async function boot() {
     document.querySelectorAll('[data-page]').forEach(el => el.hidden = !member.permissions.includes(el.dataset.page));
     document.querySelectorAll('[data-permission]').forEach(el => el.hidden = !member.permissions.includes(el.dataset.permission));
     $('identity').textContent = `${member.email} · ${member.role}`;
+    openContracts(member); openStudios(member);
     $('gate').hidden = true; $('workspace').hidden = false;
     showPage('overview');
     window.Clerk.addListener(({ session }) => { if (!session) { clearSession(); window.location.reload(); } });
@@ -134,7 +138,7 @@ $('refresh-connections').onclick = async () => {
   try {
     const data = await api('/api/integrations/status'); if (!member) return;
     $('connection-status').replaceChildren();
-    const labels = { signIn: 'Team sign-in', jobberRead: 'Jobber client read', inboundWebhook: 'Inbound event secret', actionWebhook: 'Zapier action routing', tablesIntakeWebhook: 'Zapier event persistence', outboundSigning: 'Outbound event signing', protectedToolApi: 'Private automation API' };
+    const labels = { signIn: 'Team sign-in', jobberRead: 'Jobber client read', inboundWebhook: 'Inbound event secret', actionWebhook: 'Zapier action routing', tablesIntakeWebhook: 'Zapier event persistence', outboundSigning: 'Outbound event signing', protectedToolApi: 'Private automation API', aiDraftAssistant:'Optional AI draft assistant' };
     for (const [key, label] of Object.entries(labels)) { const row = document.createElement('div'); row.className = 'connection'; const title = document.createElement('span'); title.textContent = label; const state = document.createElement('span'); state.className = 'badge'; state.textContent = data.integrations[key] ? 'Configured · test required' : 'Needs setup'; row.append(title, state); $('connection-status').append(row); }
   } catch (error) { $('connection-status').textContent = error.message; } finally { $('refresh-connections').disabled = false; }
 };
@@ -157,8 +161,9 @@ $('mic').onclick = () => {
     if (!member) return;
     const q = event.results[0][0].transcript.toLowerCase().replace(/^(hey\s+)?jarvis[, ]*/, '').trim();
     if (/^(stop|cancel|be quiet)/.test(q)) { window.speechSynthesis?.cancel(); return; }
-    if (!/^(open|show|go to|take me to)/.test(q)) { speak('Business actions are not connected yet. I can open design, content, clients, or your overview.'); return; }
-    const routes = [['design', /design|material|estimat/], ['content', /content|social/], ['clients', /client|customer/], ['checklist', /checklist|launch/], ['connections', /connection|setting/], ['overview', /overview|home|dashboard/]];
+    if (/^(contract summary|summari[sz]e contracts|what contracts)/.test(q)) { speak(activeContractSummary()); return; }
+    if (!/^(open|show|go to|take me to)/.test(q)) { speak('Business actions are not connected yet. I can open contracts, growth, web, markets, assistant, design, content, clients, or overview.'); return; }
+    const routes = [['contracts', /contract|bid|opportunit/], ['growth', /growth|marketing|advertis|lead|brand/], ['web', /website|seo|web studio/], ['markets', /stock|market|trading|paper/], ['assistant', /assistant|chat|voice/], ['design', /design|material|estimat/], ['content', /content|social/], ['clients', /client|customer/], ['checklist', /checklist|launch/], ['connections', /connection|setting/], ['overview', /overview|home|dashboard/]];
     const found = routes.find(([, pattern]) => pattern.test(q));
     if (!found) speak('I did not find that page. Try open design or open content.');
     else if (!member.permissions.includes(found[0])) speak('Your account does not have access to that page.');
@@ -168,5 +173,7 @@ $('mic').onclick = () => {
 };
 $('stop-voice').onclick = () => { recognition?.abort(); window.speechSynthesis?.cancel(); $('voice-status').textContent = 'Stopped.'; };
 $('voice-replies').onchange = () => { if (!$('voice-replies').checked) window.speechSynthesis?.cancel(); };
+wireContracts();
+wireStudios(async question=>{if(!member?.permissions.includes('assistant'))throw new Error('Owner access required.');const result=await api('/api/assistant/chat',{method:'POST',body:JSON.stringify({question})});return result.text;}, speak);
 measureLabels();
 boot();
